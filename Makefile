@@ -21,12 +21,14 @@ PKG_CONFIG ?= pkg-config
 
 #CC := gcc
 CXX ?= g++
+STRIP ?= strip
 
 ifdef CROSS_COMPILE
     CC := $(CROSS_COMPILE)$(CC)
     CXX := $(CROSS_COMPILE)$(CXX)
     PKG_CONFIG := $(CROSS_COMPILE)$(PKG_CONFIG)
     RES := $(CROSS_COMPILE)$(RES)
+    STRIP := $(CROSS_COMPILE)$(STRIP)
 endif
 
 CCFLAGS += -Wall -Wextra -std=gnu23 -Wstrict-prototypes
@@ -34,12 +36,17 @@ CCFLAGS += -Wall -Wextra -std=gnu23 -Wstrict-prototypes
 LD := $(CC)
 LDFLAGS += -pthread
 
+EXTERN_FLAGS := -O2
+
 ifeq ($(CONFIG),release)
     DEFINES += NDEBUG
-    CCFLAGS += -O2
+    CCFLAGS += -O2 -flto
+    LDFLAGS += -flto
+    EXTERN_FLAGS += -flto
 else
     DEFINES += _DEBUG
     CCFLAGS += -ggdb
+    LDFLAGS += -fno-lto
 endif
 
 ifdef PROFILE
@@ -204,6 +211,10 @@ $(BUILD_DIRS):
 $(APPLICATION): $(OBJS) $(RES_OBJ) $(RC_OBJ) $(GLAD_OBJ) $(RE_OBJ) $(IGFD_OBJ) $(CIMGUI_OBJS) $(TRIANG_OBJ) $(LUA_OBJS) $(FTP_OBJ) $(MAPFILE_OBJ)
 	@echo "LD $@"
 	$(Q)$(LD) $(LDFLAGS) -o $@ $^ $(LIB_FLAGS)
+ifeq ($(CONFIG),release)
+	@echo "STRIP $@"
+	$(Q)$(STRIP) $@
+endif
 
 $(BUILD_DIR)/%.o: $(SRC_DIR)/%.c
 	@echo "CC $<"
@@ -211,7 +222,7 @@ $(BUILD_DIR)/%.o: $(SRC_DIR)/%.c
 
 $(RES_OBJ): $(RES_SRC) $(RESOURCES)
 	@echo "CC $< (Resources)"
-	$(Q)$(CC) $(CPPFLAGS) $(CCFLAGS) -I$(RES_PATH) -c $< -o $@
+	$(Q)$(CC) $(CPPFLAGS) $(CCFLAGS) -I$(RES_PATH) -c $< -o $@ -fno-lto
 
 $(RC_OBJ): $(RC_SRC)
 	@echo "RES $<"
@@ -219,35 +230,35 @@ $(RC_OBJ): $(RC_SRC)
 
 $(GLAD_OBJ): $(GLAD_SRC)
 	@echo "CC $< (External GLAD)"
-	$(Q)$(CC) -O2 -I$(GLAD_DIR)/include -c $< -o $@
+	$(Q)$(CC) $(EXTERN_FLAGS) -I$(GLAD_DIR)/include -c $< -o $@
 
 $(RE_OBJ): $(RE_SRC)
 	@echo "CC $< (External RE)"
-	$(Q)$(CC) -O2 -c $< -o $@
+	$(Q)$(CC) $(EXTERN_FLAGS) -c $< -o $@
 
 $(IGFD_OBJ): $(IGFD_SRC)
 	@echo "++ $< (External IGFD)"
-	$(Q)$(CXX) -O2 -c $< -o $@ -I$(CIMGUI_DIR)/imgui -DUSE_PLACES_FEATURE -DUSE_PLACES_DEVICES -DUSE_PLACES_BOOKMARKS
+	$(Q)$(CXX) $(EXTERN_FLAGS) -c $< -o $@ -I$(CIMGUI_DIR)/imgui -DUSE_PLACES_FEATURE -DUSE_PLACES_DEVICES -DUSE_PLACES_BOOKMARKS
 
 $(BUILD_DIR)/$(CIMGUI_DIR)/%.o: $(CIMGUI_DIR)/%.cpp
 	@echo "++ $< (External CImgui)"
-	$(Q)$(CXX) -O2 -c $< -o $@ -I$(CIMGUI_DIR)/imgui $(SDL_INC) '-DIMGUI_IMPL_API=extern "C"'
+	$(Q)$(CXX) $(EXTERN_FLAGS) -c $< -o $@ -I$(CIMGUI_DIR)/imgui $(SDL_INC) '-DIMGUI_IMPL_API=extern "C"'
 
 $(TRIANG_OBJ): $(TRIANG_SRC)
 	@echo "++ $< (External Triangulate)"
-	$(Q)$(CXX) -O2 -c $< -o $@ -I$(EARCUT_INC)
+	$(Q)$(CXX) $(EXTERN_FLAGS) -c $< -o $@ -I$(EARCUT_INC)
 
 $(BUILD_DIR)/$(LUA_DIR)/%.o: $(LUA_DIR)/src/%.c
 	@echo "CC $< (External Lua)"
-	$(Q)$(CC) -O2 -c $< -o $@ -DLUA_COMPAT_5_3 $(LUA_DEF)
+	$(Q)$(CC) $(EXTERN_FLAGS) -c $< -o $@ -DLUA_COMPAT_5_3 $(LUA_DEF)
 
 $(FTP_OBJ): $(FTP_SRC)
 	@echo "CC $< (External ftplib)"
-	$(Q)$(CC) -O2 -c $< -o $@ -D_FILE_OFFSET_BITS=64 -DBUILDING_LIBRARY
+	$(Q)$(CC) $(EXTERN_FLAGS) -c $< -o $@ -D_FILE_OFFSET_BITS=64 -DBUILDING_LIBRARY
 
 $(MAPFILE_OBJ): $(MAPFILE_SRC)
 	@echo "CC $< (External libmapfile)"
-	$(Q)$(CC) -c $< -o $@ -O2
+	$(Q)$(CC) $(EXTERN_FLAGS)  -c $< -o $@
 
 .PHONY: clean purge echo
 clean:
